@@ -7,6 +7,7 @@ import os
 import subprocess
 import logging
 import tempfile
+from datetime import datetime, timezone
 from core.config import FrameworkConfig
 from core.knowledge_base import Finding, ExploitLog
 from core.credential_store import CredentialStore
@@ -73,11 +74,18 @@ class metasploit_integration:
                     evidence=msf_result.get("output")
                 ))
                 self.kb.add_exploit_log(ExploitLog(
-                    target=target_ip, technique="Metasploit", status="success", tool="msfconsole"
+                    target=target_ip, technique="Metasploit", status="success",
+                    tool="msfconsole", command=f"msfconsole -r {module}",
+                    access_level="machine",
+                    metadata={"module": module, "port": port,
+                              "credentials_used": msf_result.get("credentials_used", 0),
+                              "timestamp_utc": datetime.now(timezone.utc).isoformat()},
                 ))
             else:
                 self.kb.add_exploit_log(ExploitLog(
-                    target=target_ip, technique="Metasploit", status="failure", tool="msfconsole"
+                    target=target_ip, technique="Metasploit", status="failure",
+                    tool="msfconsole", command=f"msfconsole -r {module}",
+                    metadata={"module": module, "error": str(msf_result.get("error", ""))[:200]},
                 ))
                 log.warning("Metasploit module %s failed on %s: %s", module, target_ip, msf_result.get("error"))
         except Exception as e:

@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--throttle", type=float, default=0.0, help="Minimum seconds between task starts (rate-limiting)")
     parser.add_argument("--export-mitre", action="store_true", help="Export MITRE ATT&CK mappings alongside reports")
     parser.add_argument("--validate-config", action="store_true", help="Validate config file and exit without running")
+    parser.add_argument("--log-file", help="Persist the full run log to this path (all phases, detailed)", default=None)
     args = parser.parse_args()
 
     # Load config (needed for both validate and normal flow)
@@ -82,10 +83,18 @@ def main():
         print("\nConfig validation complete.")
         return
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
+    # Full per-phase trace: console always, file sink when --log-file is given
+    log_level = logging.DEBUG if args.verbose else logging.INFO
+    log_fmt = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    log_handlers = [logging.StreamHandler()]
+    if args.log_file:
+        from pathlib import Path as _LFPath
+        _lf = _LFPath(args.log_file)
+        _lf.parent.mkdir(parents=True, exist_ok=True)
+        log_handlers.append(logging.FileHandler(_lf, encoding="utf-8"))
+    logging.basicConfig(level=log_level, format=log_fmt, handlers=log_handlers)
+    if args.log_file:
+        print(f"[*] Full run log will be appended to: {args.log_file}")
 
     # Resolve targets (CLI > file > config > interactive prompt)
     targets = resolve_targets(args)

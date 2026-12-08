@@ -19,6 +19,19 @@ def _timestamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%SZ")
 
 
+def _format_creds(metadata: dict) -> str:
+    """Render captured credentials from exploit-log metadata for documentation."""
+    if not isinstance(metadata, dict):
+        return ""
+    user = metadata.get("username")
+    pw = metadata.get("password")
+    if user and pw:
+        return f"{user}:{pw}"
+    if user:
+        return str(user)
+    return ""
+
+
 class Reporter:
     """Generate campaign reports backed by the KB."""
 
@@ -177,16 +190,31 @@ class Reporter:
         # --- Exploit Logs ---
         if logs:
             lines.append("## 💥 Exploitation Log")
-            lines.append("| Status | Technique | Target | Access Level | Tool/Method | Session ID |")
-            lines.append("|---|---|---|---|---|---|")
+            lines.append("| Time (UTC) | Status | Technique | Target | Access Level | Tool/Method | Credentials |")
+            lines.append("|---|---|---|---|---|---|---|")
             for l in logs:
                 icon = "✅" if l.status == "success" else "❌"
-                session = l.metadata.get('session_id', 'N/A')
+                ts = (l.timestamp or "").replace("T", " ").split("+")[0][:19]
+                cred = _format_creds(l.metadata)
+                technique = l.technique or "N/A"
                 lines.append(
-                    f"| {icon} | `{l.technique}` | `{l.target}` | {l.access_level or 'N/A'} | "
-                    f"`{l.tool}` | `{session}` |"
+                    f"| {ts or 'N/A'} | {icon} | `{technique}` | `{l.target}` | {l.access_level or 'N/A'} | "
+                    f"`{l.tool}` | `{cred}` |"
                 )
             lines.append("")
+
+            # --- Full exploit-log documentation (command, metadata, timestamps) ---
+            lines.append("### 🗂️ Exploit Log Details")
+            for l in logs:
+                ts = (l.timestamp or "").replace("T", " ").split("+")[0][:19]
+                lines.append(f"#### {l.technique or 'N/A'} → `{l.target}` ({l.status}) @ {ts or 'timestamp unavailable'} UTC")
+                lines.append(f"- **Tool:** `{l.tool}`")
+                lines.append(f"- **Access level:** {l.access_level or 'N/A'}")
+                lines.append(f"- **Command:** `{l.command or 'N/A'}`")
+                if l.metadata:
+                    lines.append(f"- **Metadata:** `{json.dumps(l.metadata, default=str)}`")
+                lines.append("")
+
 
         # --- Appendix (Raw Evidence for key findings) ---
         if findings:
