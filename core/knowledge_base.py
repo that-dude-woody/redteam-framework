@@ -19,6 +19,27 @@ from contextlib import contextmanager
 
 log = logging.getLogger(__name__)
 
+
+def session_targets_from_logs(logs) -> set[str]:
+    """Return targets with evidence of an *established remote session*.
+
+    A success-status exploit log only counts when it carries something tying
+    it to real interactive access — an access_level ("root"/"SYSTEM"/...)
+    or a session_id from a tool that maintains a live channel. A bare
+    "success" log (e.g. a scan that returned 200s) is *not* a session, and
+    phases that execute on behalf of a compromised host must refuse to run
+    on anything outside this set.
+    """
+    sessions: set[str] = set()
+    for l in logs or []:
+        if l.status != "success":
+            continue
+        meta = l.metadata or {}
+        if getattr(l, "access_level", "") or meta.get("session_id"):
+            sessions.add(l.target)
+    return sessions
+
+
 @dataclass
 class Finding:
     """Generic finding record stored in the KB"""
@@ -136,11 +157,19 @@ class KnowledgeBase:
     # Findings API
     # ------------------------------------------------------------------ #
 
-    def add_finding(self, finding: Finding):
-        """Persist a single finding with data quality validation."""
+    def add_finding(self, finding: Finding, dedupe: bool = True):
+        """Persist a single finding with data quality validation.
+
+        By default the natural key (phase, target, category, title) is checked
+        first so repeated runs / parallel tasks don't accumulate duplicate
+        rows. Pass ``dedupe=False`` to force-insert (e.g. audit tooling).
+        """
+        if dedupe and self._finding_exists(finding):
+            log.debug("Duplicate finding skipped: %s/%s/%s",
+                      finding.phase, finding.target, finding.title)
+            return False
         # Data quality gate: reject junk findings
         if not finding.title or not finding.title.strip():
-            log = logging.getLogger(__name__)
             log.debug("Rejected finding with empty title: phase=%s category=%s target=%s",
                       finding.phase, finding.category, finding.target)
             return False
@@ -149,7 +178,6 @@ class KnowledgeBase:
             has_desc = bool(finding.description and finding.description.strip())
             has_evidence = bool(finding.evidence and finding.evidence.strip())
             if not has_desc and not has_evidence:
-                log = logging.getLogger(__name__)
                 log.debug("Rejected info/low finding with no description or evidence: id=%s", finding.id)
                 return False
         m = asdict(finding)
@@ -167,6 +195,21 @@ class KnowledgeBase:
             )
             conn.commit()
         return True
+
+    def _finding_exists(self, finding: Finding) -> bool:
+        """True when a row with the same (phase, target, category, title) exists."""
+        if self._is_memory and KnowledgeBase._memory_conn is not None:
+            row = KnowledgeBase._memory_conn.execute(
+                "SELECT 1 FROM findings WHERE phase=? AND target=? AND category=? AND title=? LIMIT 1",
+                (finding.phase, finding.target, finding.category, finding.title),
+            ).fetchone()
+            return row is not None
+        with _get_connection(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM findings WHERE phase=? AND target=? AND category=? AND title=? LIMIT 1",
+                (finding.phase, finding.target, finding.category, finding.title),
+            ).fetchone()
+        return row is not None
 
     def add_findings(self, findings: list[Finding]):
         for f in findings:

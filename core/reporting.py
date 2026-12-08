@@ -31,12 +31,20 @@ class Reporter:
     # Main entry point
     # ------------------------------------------------------------------ #
 
-    def generate(self, formats: Optional[List[str]] = None):
-        """Generate reports in the requested formats (json/markdown)."""
+    def generate(self, formats: Optional[List[str]] = None, findings=None, logs=None):
+        """Generate reports in the requested formats (json/markdown).
+
+        By default the KB is filtered to the operator scope — the shared KB is
+        campaign-agnostic, so a report must not surface prior campaigns'
+        targets. Callers that also enforce a run-time window (the Engine)
+        may pass pre-filtered findings/logs to override.
+        """
         fmts = formats or self.config.report_format
         summary = self.kb.summary()
-        findings = self.kb.get_all_findings()
-        logs = self.kb.get_exploit_logs()
+        if findings is None:
+            findings = self.get_scoped_findings()
+        if logs is None:
+            logs = self.get_scoped_logs()
 
         if "json" in fmts:
             self._write_json(summary, findings, logs)
@@ -45,6 +53,20 @@ class Reporter:
             self._write_markdown(summary, findings, logs)
 
         return {f: True for f in fmts}
+
+    def _in_scope(self, target: str) -> bool:
+        from core.scope import get_run_scope, target_in_scope
+        if not hasattr(self, "_cached_scope"):
+            self._cached_scope = get_run_scope(self.config)
+        return target_in_scope(target, self._cached_scope)
+
+    def get_scoped_findings(self) -> list:
+        """KB findings filtered to the operator scope."""
+        return [f for f in self.kb.get_all_findings() if self._in_scope(f.target)]
+
+    def get_scoped_logs(self) -> list:
+        """Exploit logs filtered to the operator scope."""
+        return [l for l in self.kb.get_exploit_logs() if self._in_scope(l.target)]
 
     @property
     def _report_name(self) -> str:
@@ -71,7 +93,7 @@ class Reporter:
         }
 
         path = REPORTS_DIR / f"{self._report_name}.json"
-        with open(path, "w") as fh:
+        with open(path, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2)
         return path
 
@@ -158,7 +180,7 @@ class Reporter:
                 lines.append("")
 
         path = REPORTS_DIR / f"{self._report_name}.md"
-        with open(path, "w") as fh:
+        with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines))
         return path
 
@@ -166,14 +188,17 @@ class Reporter:
     # MITRE ATT&CK export
     # ------------------------------------------------------------------ #
 
-    def generate_mitre(self) -> Path:
+    def generate_mitre(self, findings=None, logs=None) -> Path:
         """Export findings mapped to MITRE ATT&CK techniques.
 
         Maps each finding category / exploit log technique to a known
         ATT&CK ID (Txxxx).  Output is a JSONL file — one JSON object
         per row — suitable for downstream ingestion into C2 dashboards
-        or custom pivot tables.
+        or custom pivot tables. Defaults to the operator-scoped KB state
+        (same rule as ``generate``); callers may pass pre-filtered lists.
         """
+        findings = self.get_scoped_findings() if findings is None else findings
+        logs = self.get_scoped_logs() if logs is None else logs
         # ── static mappings ────────────────────────────────────────
         CATEGORY_TO_MITRE = {
             "vulnerability":     ("T1190", "Exploit Public-Facing Application"),
@@ -228,7 +253,7 @@ class Reporter:
             })
 
         path = REPORTS_DIR / f"{self._report_name}_mitre.jsonl"
-        with open(path, "w") as fh:
+        with open(path, "w", encoding="utf-8") as fh:
             for row in rows:
                 json.dump(row, fh)
                 fh.write("\n")

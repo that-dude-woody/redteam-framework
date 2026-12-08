@@ -154,10 +154,13 @@ def main():
     print("\n--- KB Summary ---")
     print(_json.dumps(engine.kb_summary(), indent=2))
 
-    # Generate reports
-    Reporter(config, engine.kb).generate()
+    # Generate reports (pass the engine's run+scope-filtered rows so reports
+    # match exactly what this run was allowed to see)
+    filtered_findings = engine._filter_findings(engine.kb.get_all_findings())
+    filtered_logs = engine._filter_logs(engine.kb.get_exploit_logs())
+    Reporter(config, engine.kb).generate(findings=filtered_findings, logs=filtered_logs)
     if args.export_mitre:
-        Reporter(config, engine.kb).generate_mitre()
+        Reporter(config, engine.kb).generate_mitre(findings=filtered_findings, logs=filtered_logs)
     from core.config import REPORTS_DIR
     print(f"\nReports written to {REPORTS_DIR}")
 

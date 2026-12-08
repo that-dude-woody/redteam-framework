@@ -8,6 +8,7 @@ dead API calls, and so on).
 import tempfile
 import os
 import json
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -15,7 +16,6 @@ from core.credential_store import CredentialStore
 from core.config import FrameworkConfig
 from core.knowledge_base import KnowledgeBase, Finding, ExploitLog
 from core.tool_executor import ToolResult
-from unittest.mock import MagicMock
 
 
 # --------------------------------------------------------------------------- #
@@ -205,11 +205,10 @@ class TestMetasploitBuildTasks:
         assert "api.example.com" in targets
         assert "73.170.57.26" not in targets
 
-
 # --------------------------------------------------------------------------- #
-# ffuf / gobuster_vhost / wpscan / altdns: their local `_run()`/`_exec_gobuster()`
+# ffuf / gobuster_vhost / wpscan: their local `_run()`/`_exec_gobuster()`
 # helpers return a raw subprocess.CompletedProcess, which exposes `.returncode`
-# but NOT `.success`. The phases probed `res.success`, raising
+# but NOT `.success`. The phases used to probe `res.success`, raising
 #     AttributeError: 'CompletedProcess' object has no attribute 'success'
 # for every task — so the engine logged each task as failed and the phases
 # produced zero findings. Success must be checked via `.returncode == 0`.
@@ -228,7 +227,6 @@ class TestLocalSubprocessRunReturncode:
         h = ffuf(FrameworkConfig(), kb, MagicMock(), [], [])
         out = "[200]    123   4567  12345.6  http://know.shit.vc/admin\n"
         ffuf._run = staticmethod(lambda cmd, timeout=300: self._completed(0, out))
-        # Before the fix this raised AttributeError; the success path now runs.
         h.execute_task({"action": "dir_fuzz", "url": "http://know.shit.vc"})
         assert any("admin" in f.title for f in kb.get_findings())
 
@@ -249,7 +247,6 @@ class TestLocalSubprocessRunReturncode:
             lambda cmd, timeout=300:
             self._completed(0, "2026/08/18 10:00:00 [!] host Status: 200\n")
         )
-        # Previously crashed at both `.success` sites (vhost + dir-fuzz).
         h.execute_task({"action": "vhost_discovery", "target": "know.shit.vc"})
         h.execute_task({"action": "dir_fuzz", "target": "know.shit.vc"})
 
@@ -282,7 +279,7 @@ class TestLocalSubprocessRunReturncode:
         altdns._run = staticmethod(
             lambda cmd, timeout=120: self._completed(0, "know.shit.vc\n"))
         try:
-            # Drives both previously-buggy `.success` sites (altdns + massdns).
+            # Drives the dnsgen → massdns validation pipeline end-to-end.
             h.execute_task({"action": "mutate", "domain": "know.shit.vc"})
         finally:
             altdns_mod._resolve_binary = orig
@@ -321,3 +318,30 @@ class TestWordlistResolution:
         result = w.resolve("web")
         assert isinstance(result, str) and result
         assert not os.path.isfile(result)
+
+
+class TestFfufJsonOutput:
+    def test_json_output_parsed_into_findings(self):
+        from unittest.mock import MagicMock
+        from phases.ffuf import ffuf
+        import json as _json
+        kb = KnowledgeBase(":memory:")
+        h = ffuf(FrameworkConfig(), kb, MagicMock(), [], [])
+        payload = _json.dumps({"results": [
+            {"url": "http://know.shit.vc/admin", "status": 200},
+            {"url": "http://know.shit.vc/wp-admin", "status": 403},
+        ]})
+        ffuf._run = staticmethod(lambda cmd, timeout=300: __import__("subprocess").CompletedProcess(
+            args=[], returncode=0, stdout=payload, stderr=""))
+        # Ensure the command actually requests machine-readable output
+        captured = {}
+        orig_run = ffuf._run
+        def spy(cmd, timeout=300):
+            captured["cmd"] = cmd
+            return orig_run(cmd, timeout)
+        ffuf._run = staticmethod(spy)
+        h.execute_task({"action": "dir_fuzz", "url": "http://know.shit.vc"})
+        assert captured["cmd"] is not None and "-of" in captured["cmd"] and "json" in captured["cmd"]
+        findings = kb.get_findings()
+        assert any("admin" in f.title and f.severity == "low" for f in findings)
+        assert any("wp-admin" in f.title and f.severity == "medium" for f in findings), findings

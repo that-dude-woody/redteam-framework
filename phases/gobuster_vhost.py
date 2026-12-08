@@ -1,5 +1,5 @@
 """VHost Discovery Phase - Gobuster vhost/fuzz modules."""
-import logging, subprocess, json
+import logging, shutil, subprocess
 from typing import List, Dict, Any
 from core.config import FrameworkConfig
 from core.credential_store import CredentialStore
@@ -57,10 +57,18 @@ class gobuster_vhost:
     # vhost module
     # ------------------------------------------------------------------ #
 
+    @staticmethod
+    def _with_scheme(raw: str) -> str:
+        """Gobuster's -u needs a scheme; bare hostnames make it exit non-zero."""
+        raw = raw.strip()
+        if raw.startswith("http://") or raw.startswith("https://"):
+            return raw
+        return f"http://{raw}"
+
     def _run_vhost(self, task: dict):
         target = task["target"]
         wordlist = resolve("vhosts")
-        res = self._exec_gobuster(["vhost", "-u", target, "-w", wordlist, "-s", "200,301,302,403,426,500"])
+        res = self._exec_gobuster(["vhost", "-u", self._with_scheme(target), "-w", wordlist, "-s", "200,301,302,403,426,500"])
 
         if res.returncode != 0 or not res.stdout.strip():
             log.info("Gobuster vhost returned nothing for %s", target)
@@ -101,7 +109,7 @@ class gobuster_vhost:
     def _run_dir_fuzz(self, task: dict):
         target = task["target"]
         wordlist = resolve("web")
-        res = self._exec_gobuster(["dir", "-u", target, "-w", wordlist, "-s", "200,301,302,403,426,500", "-e"])
+        res = self._exec_gobuster(["dir", "-u", self._with_scheme(target), "-w", wordlist, "-s", "200,301,302,403,426,500", "-e"])
 
         if res.returncode != 0 or not res.stdout.strip():
             return
@@ -154,8 +162,9 @@ class gobuster_vhost:
 # ── bare helpers (avoid import loops) ───────────────────────────────
 
 def _resolve_binary(name: str) -> bool:
-    try:
-        result = subprocess.run(["which", name], capture_output=True, timeout=5)
-        return result.returncode == 0
-    except Exception:
-        return False
+    return shutil.which(name) is not None
+
+
+def _resolve_wordlist(tool: str) -> str:
+    # Back-compat shim — core.wordlists.resolve is the canonical source.
+    return resolve("vhosts" if "vhost" in tool else "web")

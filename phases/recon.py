@@ -9,6 +9,7 @@ import logging
 from typing import List, Dict, Any
 from core.config import FrameworkConfig
 from core.knowledge_base import KnowledgeBase
+from core.tool_executor import ToolExecutor
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ class recon:
         self.cred_store = cred_store
         self.prior_findings = prior_findings
         self.prior_exploit_logs = prior_exploit_logs
+        self.te = ToolExecutor(default_timeout=600)
 
     def build_task_list(self) -> List[Dict[str, Any]]:
         # Strict scope: recon scans ONLY the operator-supplied targets. The
@@ -42,13 +44,19 @@ class recon:
             log.warning("No configured targets to run recon on.")
             return []
 
+        # Subdomain tools are configurable via config.json (phases.recon.options).
+        # amass can hang for minutes without API keys, so operators may prefer
+        # subfinder-only. Default keeps both for full coverage.
+        recon_opts = getattr(self.config.phases.get("recon"), "options", {}) or {}
+        subdomain_tools = recon_opts.get("subdomain_tools", ["amass", "subfinder"])
+
         tasks = []
         for target in targets:
             tasks.append({
                 "target": target,
                 "type": "recon",
                 "config": {
-                    "subdomain_tools": ["amass", "subfinder"],
+                    "subdomain_tools": subdomain_tools,
                     "massdns_validation": True,
                     "port_scan_tools": ["masscan", "nmap"]
                 }
@@ -86,13 +94,12 @@ class recon:
             "open_ports_found": len(open_ports)
         }
 
-    def _run_command(self, cmd, timeout=120):
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-            return {"success": True, "output": proc.stdout + proc.stderr}
-        except Exception as e:
-            log.error(f"Command error: {e}")
-            return {"success": False, "output": str(e)}
+    def _run_command(self, cmd, timeout=600):
+        """Run via the shared ToolExecutor (binary resolution + timeouts)."""
+        res = self.te.run(cmd[0], cmd[1:], timeout=timeout)
+        if not res.success and not res.stdout:
+            log.error(f"Command error: {res.stderr}")
+        return {"success": res.success, "output": res.stdout + res.stderr}
 
     def _run_subdomain_enumeration(self, target: str, tools: List[str]) -> List[str]:
         subdomains = set()
@@ -136,7 +143,7 @@ class recon:
             f.write("\n".join(domains))
             
         cmd = [
-            "massdns", "-r", "/usr/share/dns/resolvers.txt", 
+            "massdns", "-r", _resolve_resolvers(),
             "-t", "A", "-o", "S", tmp_file, out_file
         ]
         self._run_command(cmd)
@@ -208,3 +215,15 @@ class recon:
                         })
         except Exception: pass
         return services
+
+
+def _resolve_resolvers() -> str:
+    """Locate a DNS resolver list for massdns across common Kali layouts."""
+    for path in [
+        "/usr/share/dns/resolvers.txt",
+        "/usr/share/seclists/Miscellaneous/dns-resolvers.txt",
+        "/etc/resolv.conf",
+    ]:
+        if os.path.isfile(path):
+            return path
+    return "/etc/resolv.conf"

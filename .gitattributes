@@ -1,0 +1,8 @@
+# Normalize all text files to LF in the repo and working tree.
+# The checkout lives on a Windows drive (/mnt/c), so without this every
+# edit rewrites CRLF and turns `git status` into a full-tree diff.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.db binary

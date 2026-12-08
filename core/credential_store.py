@@ -50,7 +50,8 @@ class CredentialStore:
         return conn
 
     def _init_db(self):
-        with self._get_conn() as conn:
+        conn = self._get_conn()
+        with conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS credentials (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT NOT NULL,
@@ -63,7 +64,12 @@ class CredentialStore:
                 access_level TEXT DEFAULT 'unknown',
                 UNIQUE(username, password, target)
             )""")
-        conn.commit()
+        # Older DBs (pre access_level) get the column added in place
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(credentials)").fetchall()]
+        if "access_level" not in cols:
+            with conn:
+                conn.execute("ALTER TABLE credentials ADD COLUMN access_level TEXT DEFAULT 'unknown'")
+        conn.close()
 
     # ------------------------------------------------------------------ #
     # Convenience helpers — return List[List[str]] (username, password)
@@ -139,8 +145,9 @@ class CredentialStore:
                 q += " AND verified = 1"
             return [dict(row) for row in conn.execute(q, params).fetchall()]
 
-    def mark_verified(self, target, username, password, access_level="unknown"):
-        with self._get_conn() as conn:
+    def mark_verified(self, target, username, password, access_level: str = "unknown"):
+        conn = self._get_conn()
+        with conn:
             conn.execute("UPDATE credentials SET verified=1, access_level=? WHERE target=? AND username=? AND password=?",
                          (access_level, target, username, password))
-        conn.commit()
+        conn.close()

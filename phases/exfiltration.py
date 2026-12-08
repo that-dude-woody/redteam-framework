@@ -1,7 +1,7 @@
 """Exfiltration Phase - Production Implementation (Expanded Toolset)."""
-import logging, json, os, tarfile, zipfile
+import logging
 from core.config import FrameworkConfig
-from core.knowledge_base import KnowledgeBase, Finding
+from core.knowledge_base import KnowledgeBase, Finding, session_targets_from_logs
 from core.tool_executor import ToolExecutor
 
 log = logging.getLogger(__name__)
@@ -25,38 +25,57 @@ class exfiltration:
         self.te = ToolExecutor(default_timeout=300)
 
     def build_task_list(self) -> list[dict]:
+        # Only targets with *established session* evidence qualify. Without a
+        # session/agent channel this phase has nothing legitimate to act on.
+        sessions = session_targets_from_logs(self.prior_exploit_logs)
+        findings_targets = {f.target for f in self.prior_findings
+                            if f.category in ("credentials", "access_granted", "credential_compromise")}
+        eligible = sessions & findings_targets
+        non_session = findings_targets - sessions
+        if non_session:
+            log.warning(
+                "exfiltration: %d credential/access target(s) skipped — no established "
+                "remote session (framework cannot yet execute on a compromised host)",
+                len(non_session),
+            )
+        if not eligible:
+            log.info("exfiltration: no session-backed targets — phase has nothing to do")
+            return []
         tasks = []
-        for f in self.prior_findings:
-            if f.category in ("credentials", "access_granted", "credential_compromise"):
-                tasks.append({"action": "stage_sensitive_files_linux", "target": f.target})
-                tasks.append({"action": "enum_and_dump_databases",    "target": f.target})
+        for t in sorted(eligible):
+            tasks.append({"action": "stage_sensitive_files_linux", "target": t})
+            tasks.append({"action": "enum_and_dump_databases",    "target": t})
         return tasks
 
     def execute_task(self, task: dict):
-        if task["action"] == "stage_sensitive_files_linux": self._stage_linux(task)
-        elif task["action"] == "enum_and_dump_databases":   self._dump_dbs(task)
+        # HARD GATE: this phase would run tar / pg_dump / mysqldump / mongodump
+        # on the *operator's* machine, silently archiving the local host's
+        # /etc/shadow, /root/.ssh, etc. There is no remote execution channel
+        # (session, implant, agent) in the framework yet, so staging "sensitive
+        # files of target X" locally is categorically wrong. Do nothing.
+        log.error(
+            "exfiltration: refusing to run '%s' against %s — no remote execution "
+            "channel exists; local execution would archive the OPERATOR machine. "
+            "Stage data manually over an established session.",
+            task.get("action"), task.get("target"),
+        )
 
     def _stage_linux(self, task: dict):
-        out = f"/tmp/exfil_{task['target'].replace('.','_')}.tar.gz"
-        paths = [p.lstrip("/") for p in self.SENSITIVE_PATHS_LINUX]
-        res = self.te.run("tar", ["-czf", out, "-C", "/"] + paths[:4])  # Skip /home/ (too large)
-        if res.success:
-            sz = os.path.getsize(out) if os.path.exists(out) else 0
-            self.kb.add_finding(Finding(phase="exfiltration", target=task["target"], category="data_staged", severity="critical", title=f"Sensitive data archived ({sz} bytes)", description=out))
+        # Disabled — see execute_task(). The historical implementation ran
+        # `tar -czf /tmp/exfil_<target>.tar.gz -C / /etc/shadow /root/.ssh ...`
+        # locally on the operator box.
+        log.error(
+            "exfiltration: sensitive-file staging on the operator machine is disabled. "
+            "Run collection manually over an established session on %s.", task.get("target"),
+        )
 
     def _dump_dbs(self, task: dict):
-        for db_tool in ("pg_dump","mysqldump","mongodump"):
-            if not self.te.resolve_binary(db_tool): continue
-            user = task.get("db_user", "postgres" if "pg" in db_tool else "root")
-            db_name = task.get("db_name", "postgres" if "pg" in db_tool else "mysql")
-            db_pass = task.get("db_pass", "")
-            args = [
-                a.replace("{db_user}", user).replace("{db_name}", db_name)
-                 .replace("{db_pass}", db_pass)
-                 .replace("{target}", task["target"].replace(".", "_"))
-                for a in self.TOOLS_REGISTRY[db_tool]["args"]
-            ]
-            res = self.te.run(db_tool, args, timeout=120)
-            if res.success: self.kb.add_finding(Finding(phase="exfiltration", target=task["target"], category=f"{db_tool}_dump", severity="critical", title=f"[{db_tool}] Database dump initiated", evidence=res.stdout[:1000]))
+        # Disabled — see execute_task(). Database dumps also only made sense
+        # with a channel to the target host.
+        log.error(
+            "exfiltration: database dumps cannot be performed without a remote "
+            "execution channel; connect to %s directly and run the dump there.",
+            task.get("target"),
+        )
 
     def get_available_tools(self) -> list[str]: return [n for n in self.TOOLS_REGISTRY if self.te.resolve_binary(n)]

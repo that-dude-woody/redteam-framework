@@ -1,5 +1,5 @@
 """WordPress detection and exploitation phase using WPScan."""
-import logging, subprocess
+import logging, shutil, subprocess
 from typing import List, Dict, Any
 from core.config import FrameworkConfig
 from core.credential_store import CredentialStore
@@ -52,6 +52,8 @@ class wpscan:
     def _run_detect(self, task: dict):
         url = task["url"]
         cmd = ["wpscan", "--url", url, "--random-user-agent", "--ignore-main-404", "-f"]
+        # _run() returns a raw CompletedProcess — only .returncode exists,
+        # .success would raise AttributeError.
         res = self._run(cmd)
         if res.returncode != 0 or "WordPress" not in res.stdout:
             return
@@ -109,8 +111,4 @@ class wpscan:
 
 
 def _resolve_binary(name: str) -> bool:
-    try:
-        result = subprocess.run(["which", name], capture_output=True, timeout=5)
-        return result.returncode == 0
-    except Exception:
-        return False
+    return shutil.which(name) is not None

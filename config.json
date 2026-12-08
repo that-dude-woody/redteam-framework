@@ -13,7 +13,9 @@
       "enabled": true,
       "timeout": 1800,
       "max_threads": 4,
-      "options": {}
+      "options": {
+        "subdomain_tools": ["subfinder"]
+      }
     },
     "discovery": {
       "enabled": true,

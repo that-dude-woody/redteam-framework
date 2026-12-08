@@ -30,3 +30,5 @@ exploit_staging/
 
 # Editor / tool config
 .claude/
+*.code-workspace
+scan.logscan.log

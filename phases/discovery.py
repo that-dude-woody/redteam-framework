@@ -1,5 +1,5 @@
 """Discovery Phase - Production Implementation (Expanded Toolset)."""
-import logging, re, xml.etree.ElementTree as ET
+import contextlib, logging, os, re, tempfile, xml.etree.ElementTree as ET
 from urllib.parse import urlparse
 from core.config import FrameworkConfig
 from core.knowledge_base import KnowledgeBase, Finding
@@ -170,9 +170,15 @@ class discovery:
                     candidates.add(f.target)
         if not candidates: return
 
-        host_file = "/tmp/httpx_hosts.txt"
-        with open(host_file, "w") as fh: fh.write("\n".join(sorted(candidates)))
-        res = self.te.run("httpx", [host_file, "-json", "-silent"], parse_json=True)
+        # Per-call temp file — parallel tasks must not share host lists
+        tf = tempfile.NamedTemporaryFile(mode="w", suffix="_httpx_hosts.txt", delete=False)
+        with tf:
+            tf.write("\n".join(sorted(candidates)))
+        try:
+            res = self.te.run("httpx", [tf.name, "-json", "-silent"], parse_json=True)
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(tf.name)
         if not (res.success and isinstance(res.parsed, list)): return
 
         known = {f.target for f in self.kb.get_all_findings() if f.category == "web_app"}
