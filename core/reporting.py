@@ -40,11 +40,14 @@ class Reporter:
         may pass pre-filtered findings/logs to override.
         """
         fmts = formats or self.config.report_format
-        summary = self.kb.summary()
         if findings is None:
             findings = self.get_scoped_findings()
         if logs is None:
             logs = self.get_scoped_logs()
+        # Recompute the summary over exactly what is being reported — the KB
+        # is campaign-agnostic, so raw summary() numbers would leak counts
+        # from outside the report's scope.
+        summary = self._summarize(findings, logs)
 
         if "json" in fmts:
             self._write_json(summary, findings, logs)
@@ -67,6 +70,23 @@ class Reporter:
     def get_scoped_logs(self) -> list:
         """Exploit logs filtered to the operator scope."""
         return [l for l in self.kb.get_exploit_logs() if self._in_scope(l.target)]
+
+    def _summarize(self, findings, logs) -> dict:
+        """Summary counted over the reported list only (keeps report display consistent)."""
+        by_phase: dict = {}
+        by_severity: dict = {}
+        for f in findings:
+            by_phase[f.phase] = by_phase.get(f.phase, 0) + 1
+            by_severity[f.severity] = by_severity.get(f.severity, 0) + 1
+        return {
+            "total_findings": len(findings),
+            "total_exploit_logs": len(logs),
+            "findings_by_phase": by_phase,
+            "findings_by_severity": by_severity,
+            # Phase completion stamps are framework-wide bookkeeping, not
+            # per-target data — keep them from the KB as before.
+            "completed_phases": self.kb.summary().get("completed_phases", {}),
+        }
 
     @property
     def _report_name(self) -> str:

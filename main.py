@@ -138,7 +138,8 @@ def main():
         print(f"\n--- Dry Run ({len(all_tasks)} tasks would execute) ---")
         for phase_name, task in all_tasks:
             action = task.get("action") or task.get("type", "?")
-            print(f"  [{phase_name}] {action} → {task.get('target', 'N/A')}")
+            subject = task.get("target") or task.get("url") or "N/A"
+            print(f"  [{phase_name}] {action} → {subject}")
         print("Done. Use without --dry-run to execute.")
         return
 

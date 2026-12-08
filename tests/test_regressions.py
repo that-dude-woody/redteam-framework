@@ -345,3 +345,116 @@ class TestFfufJsonOutput:
         findings = kb.get_findings()
         assert any("admin" in f.title and f.severity == "low" for f in findings)
         assert any("wp-admin" in f.title and f.severity == "medium" for f in findings), findings
+
+
+# --------------------------------------------------------------------------- #
+# discovery._is_dns_infra: the noise-TLD rule ("bot.nu") filtered the operator's
+# own configured target ("docu.bot.nu"), so the whole discovery phase produced
+# zero tasks for that target and nothing flowed downstream. Operator-supplied
+# targets must never be filtered out, no matter what they happen to end with.
+# --------------------------------------------------------------------------- #
+
+class TestDiscoveryOperatorTargetExemption:
+    def _handler(self, targets):
+        from phases.discovery import discovery
+        kb = KnowledgeBase(":memory:")
+        cfg = FrameworkConfig()
+        cfg.target.targets = targets
+        return discovery(cfg, kb, MagicMock(), [], [])
+
+    def test_configured_target_survives_noise_tld_rule(self):
+        h = self._handler(["docu.bot.nu"])
+        targets = h._resolve_targets()
+        assert "docu.bot.nu" in targets
+
+    def test_unconfigured_noise_tld_still_filtered(self):
+        h = self._handler(["other.com"])
+        # docu.bot.nu is NOT configured here — the noise rule must still apply
+        from unittest.mock import MagicMock
+        kb = KnowledgeBase(":memory:")
+        cfg = FrameworkConfig(); cfg.target.targets = ["other.com"]
+        h2 = type(h)(cfg, kb, MagicMock(), [], [])
+        targets = h2._resolve_targets()
+        assert "docu.bot.nu" not in targets
+        assert "other.com" in targets
+
+
+# --------------------------------------------------------------------------- #
+# get_run_scope: a scoped domain must contribute its resolved IPs, otherwise
+# KB findings recorded against the site's A-record fall (correctly-scoped)
+# work out of every report and downstream filter.
+# --------------------------------------------------------------------------- #
+
+class TestScopeResolvesDomainIps:
+    def test_domain_entry_expands_to_resolved_ip(self, monkeypatch):
+        import socket as _socket
+        from core.scope import get_run_scope
+        from core.config import FrameworkConfig
+
+        cfg = FrameworkConfig()
+        cfg.target.targets = ["example.com"]
+        cfg.target.scope_file = None
+
+        def fake_gethostbyname(host):
+            assert host == "example.com"
+            return "93.184.216.34"
+
+        import core.scope as sc
+        monkeypatch.setattr(_socket, "gethostbyname", fake_gethostbyname)
+        scope = get_run_scope(cfg)
+        assert "example.com" in scope and "93.184.216.34" in scope
+
+    def test_resolution_failure_never_fatal(self, monkeypatch):
+        import socket as _socket
+        from core.scope import get_run_scope
+        from core.config import FrameworkConfig
+
+        cfg = FrameworkConfig()
+        cfg.target.targets = ["dead.invalid"]
+        cfg.target.scope_file = None
+
+        def boom(host):
+            raise _socket.gaierror(8, "Name or service not known")
+
+        monkeypatch.setattr(_socket, "gethostbyname", boom)
+        assert get_run_scope(cfg) == ["dead.invalid"]
+
+    def test_cidr_entries_skipped_from_resolution(self, monkeypatch):
+        import socket as _socket
+        from core.scope import get_run_scope
+        from core.config import FrameworkConfig
+
+        cfg = FrameworkConfig()
+        cfg.target.targets = ["10.0.0.0/24"]
+        cfg.target.scope_file = None
+
+        def fail(host):
+            raise AssertionError(f"should not resolve {host}")
+
+        monkeypatch.setattr(_socket, "gethostbyname", fail)
+        scope = get_run_scope(cfg)
+        assert "10.0.0.0/24" in scope and scope.count("10.0.0.0/24") == 1
+
+
+# --------------------------------------------------------------------------- #
+# Reporter: executive summary counted the entire KB while details showed only
+# the scoped subsets — a report could say "46 findings" with an empty details
+# table. The summary must be recomputed over exactly what is being reported.
+# --------------------------------------------------------------------------- #
+
+class TestReporterSummaryScopeConsistency:
+    def test_summary_matches_reported_findings(self):
+        from core.reporting import Reporter
+        kb = KnowledgeBase(":memory:")
+        cfg = FrameworkConfig()
+        cfg.target.targets = ["in.example"]
+        kb.add_finding(Finding(phase="p", target="10.0.0.1", category="c",
+                               severity="info", title="out of scope", description="d"))
+        kb.add_finding(Finding(phase="p", target="in.example", category="c",
+                               severity="high", title="in scope", description="d"))
+        r = Reporter(cfg, kb)
+        scoped = r.get_scoped_findings()
+        assert len(scoped) == 1
+        summary = r._summarize(scoped, [])
+        assert summary["total_findings"] == 1
+        assert summary["findings_by_severity"] == {"high": 1}

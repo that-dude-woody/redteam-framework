@@ -74,10 +74,18 @@ class discovery:
         
         # Filter out obviously-noisy entries: non-FQDN strings, IPs-only, noise domains
         valid = set()
+        # Operator-configured targets are NEVER filtered — no infra/noise rule
+        # applies to them (e.g. a target zone like "docu.bot.nu" must survive
+        # the "bot.nu" noise-TLD rule).
+        from core.scope import normalize_host
+        operator_hosts = {normalize_host(t)
+                          for t in getattr(self.config.target, 'targets', []) or []}
         # Allow both bare domain.tld (google.com) and subdomains (www.google.com)
         re_fqdn = re.compile(r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z]{2,}|(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+\.[a-zA-Z]{2,})$')
         for h in hosts:
-            if re_fqdn.match(h) and not self._is_dns_infra(h):
+            if not re_fqdn.match(h):
+                continue
+            if h in operator_hosts or not self._is_dns_infra(h):
                 valid.add(h)
         
         log.info(f"Discovery resolved {len(valid)} targets (filtered from {len(hosts)} raw)")

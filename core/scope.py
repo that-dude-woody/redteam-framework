@@ -75,7 +75,13 @@ def target_in_scope(target: str, scope: Iterable[str]) -> bool:
 
 
 def get_run_scope(config) -> List[str]:
-    """Return the operator scope for a run: config targets + scope_file entries."""
+    """Return the operator scope for a run: config targets + scope_file entries.
+
+    Domain entries additionally contribute their resolved A-records (best
+    effort, short timeout): authorizing a domain means authorizing scanning
+    the host it points at, so KB rows targeted at its IPs stay in scope for
+    reporting and downstream phases.
+    """
     scope: List[str] = []
     target_cfg = getattr(config, "target", None)
     for t in getattr(target_cfg, "targets", []) or []:
@@ -93,4 +99,22 @@ def get_run_scope(config) -> List[str]:
                         scope.append(line)
         except OSError:
             pass
-    return scope
+
+    # Best-effort domain → IP expansion (never fatal, never slow)
+    resolved: List[str] = []
+    seen = set()
+    for entry in scope:
+        host = normalize_host(entry)
+        if not host or host in seen or "/" in entry:
+            continue
+        seen.add(host)
+        if _is_ip(host):
+            continue
+        try:
+            import socket
+            ip = socket.gethostbyname(host)
+            if ip and ip not in scope:
+                resolved.append(ip)
+        except OSError:  # socket.gaierror subclasses OSError; unresolvable = skip
+            pass
+    return scope + resolved
