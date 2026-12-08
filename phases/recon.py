@@ -98,28 +98,25 @@ class recon:
         """Run via the shared ToolExecutor (binary resolution + timeouts)."""
         res = self.te.run(cmd[0], cmd[1:], timeout=timeout)
         if not res.success and not res.stdout:
-            log.error(f"Command error: {res.stderr}")
+            # Truncate — tool usage banners can be hundreds of lines
+            err = res.stderr.strip().splitlines()[-3:]
+            log.error("Command error (%s): %s", cmd[0], " | ".join(err))
         return {"success": res.success, "output": res.stdout + res.stderr}
 
     def _run_subdomain_enumeration(self, target: str, tools: List[str]) -> List[str]:
         subdomains = set()
         if "amass" in tools:
-            amass_out = f"/tmp/amass_{target.replace('.', '_')}_out.json"
-            self._run_command(["amass", "enum", "-passive", "-d", target, "-json", amass_out])
-            if os.path.isfile(amass_out):
-                # amass writes verbose JSON output; keep stdout minimal (@ -passive)
-                try:
-                    with open(amass_out) as fh:
-                        for line in fh:
-                            try:
-                                data = json.loads(line)
-                                name = data.get("name", "")
-                                if name:
-                                    subdomains.add(name)
-                            except json.JSONDecodeError:
-                                continue
-                except OSError:
-                    pass
+            # Amass v5 removed -json/-passive (passive is the default) and only
+            # exposes names on stdout; if nothing lands there, the results live
+            # in its internal asset DB (~/.config/amass/asset.db), which amass
+            # db tooling must export. Subfinder is the primary source otherwise.
+            res = self._run_command(["amass", "enum", "-silent", "-d", target])
+            for line in res["output"].splitlines():
+                name = line.strip().strip(".").lower()
+                # Only accept hostnames belonging to the domain being scanned —
+                # amass also prints its session summary on stdout in some modes.
+                if name and name.endswith("." + target.lower()) and not any(c in name for c in " +/[]=|"):
+                    subdomains.add(name)
 
         if "subfinder" in tools:
             result = self._run_command(["subfinder", "-d", target, "-silent", "-json"])

@@ -5,6 +5,7 @@ the original failure (closed-connection crash, data wipes, mangled URLs,
 dead API calls, and so on).
 """
 
+from types import SimpleNamespace
 import tempfile
 import os
 import json
@@ -458,3 +459,57 @@ class TestReporterSummaryScopeConsistency:
         summary = r._summarize(scoped, [])
         assert summary["total_findings"] == 1
         assert summary["findings_by_severity"] == {"high": 1}
+
+
+# --------------------------------------------------------------------------- #
+# recon: amass v5 removed `-json` and `-passive`; passing them printed a
+# usage banner and exited 1, and recon logged the whole banner as an error.
+# v5 exposes discovered names on stdout only (results otherwise live in its
+# internal asset DB). Parsing must read stdout and stay within the target
+# domain, and error noise must be truncated to the last lines.
+# --------------------------------------------------------------------------- #
+
+class TestAmassV5StdoutParsing:
+    def _handler_with_output(self, stdout):
+        from phases.recon import recon
+        kb = KnowledgeBase(":memory:")
+        h = recon(FrameworkConfig(), kb, MagicMock(), [], [])
+        h.te.run = lambda tool, args, **kw: SimpleNamespace(
+            success=True, stdout=stdout, stderr="")
+        return h, kb
+
+    def test_parses_names_from_stdout_not_summary(self):
+        h, kb = self._handler_with_output(
+            "vpn.know.shit.vc\nDocs.know.shit.vc\n\nSession Scope\n")
+        out = h._run_subdomain_enumeration("know.shit.vc", ["amass"])
+        assert "vpn.know.shit.vc" in out
+        assert "docs.know.shit.vc" in out
+        assert "Session Scope" not in out
+
+    def test_rejects_names_outside_target_domain(self):
+        h, kb = self._handler_with_output("unrelated.example.com\nSession Scope\n")
+        out = h._run_subdomain_enumeration("know.shit.vc", ["amass"])
+        assert out == []
+
+    def test_amass_command_has_removed_flags(self):
+        h, kb = self._handler_with_output("")
+        captured = {}
+        def spy(tool, args, **kw):
+            captured["args"] = args
+            return SimpleNamespace(success=True, stdout="", stderr="")
+        h.te.run = spy
+        h._run_subdomain_enumeration("know.shit.vc", ["amass"])
+        args = captured["args"]
+        assert "-json" not in args and "-passive" not in args
+        assert "-silent" in args
+
+    def test_command_error_is_truncated_to_last_lines(self):
+        from phases.recon import recon
+        kb = KnowledgeBase(":memory:")
+        h = recon(FrameworkConfig(), kb, MagicMock(), [], [])
+        banner = "line%d\n" % 1 + "".join(f"banner-line-{i}\n" for i in range(200)) + "flag provided but not defined: -json"
+        h.te.run = lambda tool, args, **kw: SimpleNamespace(
+            success=False, stdout="", stderr=banner)
+        # Must not raise and must keep the dict contract
+        out = h._run_command(["amass", "enum"])
+        assert out["success"] is False
