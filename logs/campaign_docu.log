@@ -1,0 +1,89 @@
+2026-12-07 17:49:07,752 [INFO] core.engine: >>> Phase [recon] starting — KB has 0 findings, 0 exploit logs
+2026-12-07 17:49:07,770 [INFO] core.engine: Phase [recon] generated 1 tasks
+2026-12-07 17:49:07,772 [INFO] phases.recon: Starting Recon for docu.bot.nu...
+2026-12-07 17:49:07,772 [DEBUG] core.tool_executor: Executing tool: /usr/bin/amass enum -silent -d docu.bot.nu
+2026-12-07 17:49:19,884 [DEBUG] core.tool_executor: Executing tool: /usr/bin/subfinder -d docu.bot.nu -silent -json
+2026-12-07 17:49:55,681 [DEBUG] core.tool_executor: Executing tool: /usr/bin/masscan docu.bot.nu -p1-65535 --rate=1000 -oJ /tmp/masscan_result_docu_bot_nu.json
+2026-12-07 17:49:55,693 [ERROR] phases.recon: Command error (masscan): FAIL: unknown command-line parameter "docu.bot.nu" |  [hint] did you want "--docu.bot.nu"?
+2026-12-07 17:49:55,694 [DEBUG] core.tool_executor: Executing tool: /usr/bin/nmap -p1-1000 -sV -sC --osscan-guess -oX /tmp/nmap_result_docu_bot_nu.xml docu.bot.nu
+2026-12-07 17:52:41,914 [INFO] core.engine: >>> Phase [recon] finished in 214.2s (tasks=1, findings=0, success=True)
+2026-12-07 17:52:41,961 [INFO] core.engine: >>> Phase [discovery] starting — KB has 0 findings, 0 exploit logs
+2026-12-07 17:52:41,971 [INFO] phases.discovery: Discovery resolved 1 targets (filtered from 1 raw)
+2026-12-07 17:52:42,064 [INFO] core.engine: Phase [discovery] generated 2 tasks
+2026-12-07 17:52:42,064 [DEBUG] core.tool_executor: Executing tool: /usr/bin/masscan -p 1-1000 -rA docu.bot.nu --rate=1000
+2026-12-07 17:52:42,065 [DEBUG] core.tool_executor: Executing tool: /usr/bin/nmap nmap -sV --top-ports 100 -oX /tmp/nmap_fast_docu_bot_nu.xml docu.bot.nu
+2026-12-07 17:55:15,939 [INFO] core.engine: >>> Phase [discovery] finished in 154.0s (tasks=2, findings=36, success=True)
+2026-12-07 17:55:15,985 [INFO] core.engine: >>> Phase [altdns] starting — KB has 6 findings, 0 exploit logs
+2026-12-07 17:55:16,081 [INFO] core.engine: Phase [altdns] generated 0 tasks
+2026-12-07 17:55:16,081 [INFO] core.engine: Phase [altdns] — no tasks, finishing immediately
+2026-12-07 17:55:16,115 [INFO] core.engine: >>> Phase [altdns] finished in 0.2s (tasks=0, findings=0, success=True)
+2026-12-07 17:55:16,158 [INFO] core.engine: >>> Phase [ffuf] starting — KB has 6 findings, 0 exploit logs
+2026-12-07 17:55:16,169 [INFO] core.engine: Phase [ffuf] generated 2 tasks
+2026-12-07 17:55:25,272 [INFO] core.engine: >>> Phase [ffuf] finished in 9.2s (tasks=2, findings=0, success=True)
+2026-12-07 17:55:25,319 [INFO] core.engine: >>> Phase [gobuster_vhost] starting — KB has 6 findings, 0 exploit logs
+2026-12-07 17:55:25,325 [INFO] core.engine: Phase [gobuster_vhost] generated 4 tasks
+2026-12-07 17:55:25,335 [INFO] phases.gobuster_vhost: Gobuster vhost returned nothing for docu.bot.nu
+2026-12-07 17:55:25,335 [INFO] phases.gobuster_vhost: Gobuster vhost returned nothing for 73.15.101.181
+2026-12-07 17:55:25,382 [INFO] core.engine: >>> Phase [gobuster_vhost] finished in 0.1s (tasks=4, findings=0, success=True)
+2026-12-07 17:55:25,429 [INFO] core.engine: >>> Phase [wpscan] starting — KB has 6 findings, 0 exploit logs
+2026-12-07 17:55:25,436 [INFO] core.engine: Phase [wpscan] generated 0 tasks
+2026-12-07 17:55:25,436 [INFO] core.engine: Phase [wpscan] — no tasks, finishing immediately
+2026-12-07 17:55:25,464 [INFO] core.engine: >>> Phase [wpscan] finished in 0.1s (tasks=0, findings=0, success=True)
+2026-12-07 17:55:25,511 [INFO] core.engine: >>> Phase [exploitation] starting — KB has 6 findings, 0 exploit logs
+2026-12-07 17:55:25,518 [INFO] core.engine: Phase [exploitation] generated 6 tasks
+2026-12-07 17:55:25,518 [DEBUG] core.tool_executor: Executing tool: /usr/bin/nuclei -target http://73.15.101.181 -json -silent
+2026-12-07 17:55:25,520 [DEBUG] core.tool_executor: Executing tool: /usr/bin/searchsploit domain
+2026-12-07 17:55:25,520 [DEBUG] core.tool_executor: Executing tool: /usr/bin/searchsploit ssh
+2026-12-07 17:55:25,520 [DEBUG] core.tool_executor: Executing tool: /usr/bin/searchsploit shell
+2026-12-07 17:55:25,628 [DEBUG] core.tool_executor: Executing tool: /usr/bin/searchsploit sun-answerbook
+2026-12-07 17:55:25,721 [WARNING] core.engine: Task {'action': 'hydra_brute', 'target': '73.15.101.181', 'service': 'ssh', 'port': 22} in phase [exploitation] failed: cannot use 'list' as a dict key (unhashable type: 'list')
+2026-12-07 17:55:25,749 [INFO] core.engine: Phase [exploitation] — 1/6 tasks failed (timeout or error)
+2026-12-07 17:55:25,805 [INFO] core.engine: >>> Phase [exploitation] finished in 0.3s (tasks=5, findings=19, success=True)
+2026-12-07 17:55:25,851 [INFO] core.engine: >>> Phase [metasploit_integration] starting — KB has 9 findings, 0 exploit logs
+2026-12-07 17:55:25,857 [INFO] core.engine: Phase [metasploit_integration] generated 4 tasks
+2026-12-07 17:55:25,857 [INFO] phases.metasploit_integration: Attempting to run Metasploit module exploit/multi/http/apache_struts_cve_2017_5638 against 73.15.101.181
+2026-12-07 17:55:25,858 [INFO] phases.metasploit_integration: Attempting to run Metasploit module exploit/unix/webapp/tomcat_mgr_upload against 73.15.101.181
+2026-12-07 17:55:25,858 [INFO] phases.metasploit_integration: Attempting to run Metasploit module auxiliary/scanner/ssh/ssh_login against 73.15.101.181
+2026-12-07 17:55:25,858 [INFO] phases.metasploit_integration: Attempting to run Metasploit module exploit/linux/ssh/tunnel against 73.15.101.181
+2026-12-07 17:55:25,876 [INFO] phases.metasploit_integration: Running Metasploit resource script for auxiliary/scanner/ssh/ssh_login
+2026-12-07 17:55:25,877 [INFO] phases.metasploit_integration: Running Metasploit resource script for exploit/unix/webapp/tomcat_mgr_upload
+2026-12-07 17:55:25,877 [INFO] phases.metasploit_integration: Running Metasploit resource script for exploit/multi/http/apache_struts_cve_2017_5638
+2026-12-07 17:55:25,877 [INFO] phases.metasploit_integration: Running Metasploit resource script for exploit/linux/ssh/tunnel
+2026-12-07 17:55:28,141 [WARNING] phases.metasploit_integration: Metasploit module exploit/unix/webapp/tomcat_mgr_upload failed on 73.15.101.181: None
+2026-12-07 17:55:28,153 [WARNING] phases.metasploit_integration: Metasploit module exploit/multi/http/apache_struts_cve_2017_5638 failed on 73.15.101.181: None
+2026-12-07 17:55:28,166 [WARNING] phases.metasploit_integration: Metasploit module exploit/linux/ssh/tunnel failed on 73.15.101.181: None
+2026-12-07 17:55:28,239 [WARNING] phases.metasploit_integration: Metasploit module auxiliary/scanner/ssh/ssh_login failed on 73.15.101.181: None
+2026-12-07 17:55:28,257 [INFO] core.engine: >>> Phase [metasploit_integration] finished in 2.5s (tasks=4, findings=0, success=True)
+2026-12-07 17:55:28,274 [INFO] core.engine: >>> Phase [searchsploit_enrichment] starting — KB has 9 findings, 4 exploit logs
+2026-12-07 17:55:28,281 [INFO] core.engine: Phase [searchsploit_enrichment] generated 0 tasks
+2026-12-07 17:55:28,281 [INFO] core.engine: Phase [searchsploit_enrichment] — no tasks, finishing immediately
+2026-12-07 17:55:28,290 [INFO] core.engine: >>> Phase [searchsploit_enrichment] finished in 0.0s (tasks=0, findings=0, success=True)
+2026-12-07 17:55:28,310 [INFO] core.engine: >>> Phase [exploit_logging] starting — KB has 9 findings, 4 exploit logs
+2026-12-07 17:55:28,316 [INFO] core.engine: Phase [exploit_logging] generated 0 tasks
+2026-12-07 17:55:28,316 [INFO] core.engine: Phase [exploit_logging] — no tasks, finishing immediately
+2026-12-07 17:55:28,326 [INFO] core.engine: >>> Phase [exploit_logging] finished in 0.0s (tasks=0, findings=0, success=True)
+2026-12-07 17:55:28,343 [INFO] core.engine: >>> Phase [post_exploit] starting — KB has 9 findings, 4 exploit logs
+2026-12-07 17:55:28,349 [INFO] phases.post_exploit: post_exploit: no established sessions in this run — nothing to do
+2026-12-07 17:55:28,349 [INFO] core.engine: Phase [post_exploit] generated 0 tasks
+2026-12-07 17:55:28,349 [INFO] core.engine: Phase [post_exploit] — no tasks, finishing immediately
+2026-12-07 17:55:28,358 [INFO] core.engine: >>> Phase [post_exploit] finished in 0.0s (tasks=0, findings=0, success=True)
+2026-12-07 17:55:28,376 [INFO] core.engine: >>> Phase [lateral_movement] starting — KB has 9 findings, 4 exploit logs
+2026-12-07 17:55:28,381 [INFO] core.engine: Phase [lateral_movement] generated 0 tasks
+2026-12-07 17:55:28,382 [INFO] core.engine: Phase [lateral_movement] — no tasks, finishing immediately
+2026-12-07 17:55:28,389 [INFO] core.engine: >>> Phase [lateral_movement] finished in 0.0s (tasks=0, findings=0, success=True)
+2026-12-07 17:55:28,427 [INFO] core.engine: >>> Phase [exfiltration] starting — KB has 9 findings, 4 exploit logs
+2026-12-07 17:55:28,433 [INFO] phases.exfiltration: exfiltration: no session-backed targets — phase has nothing to do
+2026-12-07 17:55:28,433 [INFO] core.engine: Phase [exfiltration] generated 0 tasks
+2026-12-07 17:55:28,434 [INFO] core.engine: Phase [exfiltration] — no tasks, finishing immediately
+2026-12-07 17:55:28,463 [INFO] core.engine: >>> Phase [exfiltration] finished in 0.1s (tasks=0, findings=0, success=True)
+2026-12-08 13:47:50,507 [INFO] core.engine: >>> Phase [recon] starting — KB has 9 findings, 4 exploit logs
+2026-12-08 13:47:50,538 [INFO] core.engine: Phase [recon] generated 1 tasks
+2026-12-08 13:47:50,540 [INFO] phases.recon: Starting Recon for docu.bot.nu...
+2026-12-08 13:47:50,541 [DEBUG] core.tool_executor: Executing tool: /usr/bin/amass enum -silent -d docu.bot.nu
+2026-12-08 13:48:03,055 [DEBUG] core.tool_executor: Executing tool: /usr/bin/subfinder -d docu.bot.nu -silent -json
+2026-12-08 13:48:10,818 [DEBUG] core.tool_executor: Executing tool: /usr/bin/masscan docu.bot.nu -p1-65535 --rate=1000 -oJ /tmp/masscan_result_docu_bot_nu.json
+2026-12-08 13:48:10,821 [ERROR] phases.recon: Command error (masscan): FAIL: unknown command-line parameter "docu.bot.nu" |  [hint] did you want "--docu.bot.nu"?
+2026-12-08 13:48:10,822 [DEBUG] core.tool_executor: Executing tool: /usr/bin/nmap -p1-1000 -sV -sC --osscan-guess -oX /tmp/nmap_result_docu_bot_nu.xml docu.bot.nu
+2026-12-08 13:56:04,671 [INFO] core.engine: >>> Phase [recon] finished in 494.2s (tasks=0, findings=0, success=False)
+2026-12-09 17:23:16,679 [WARNING] core.tool_executor: Tool timeout (600s): /usr/bin/nmap -p1-1000 -sV -sC --osscan-guess -oX /tmp/nmap_result_docu_bot_nu.xml docu.bot.nu
+2026-12-09 17:23:16,679 [ERROR] phases.recon: Command error (nmap): Execution timed out after 600s
